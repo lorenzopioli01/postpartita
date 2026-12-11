@@ -1,0 +1,4 @@
+f7bd01b3e41dceb5e93eb9f4c61e9c4db8b35411effd1d8c984b006cd74bb804  postpartita/maia/maia3_5m.onnx
+9a2378d60061e1c79c7c2133d8f05f953c48797b2e6636a901dc17c79687667a  postpartita/maia/maia3.bundle.mjs
+4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d  postpartita/maia/ort-wasm-simd-threaded.wasm
+30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3  postpartita/maia/ort-wasm-simd-threaded.mjs

@@ -980,6 +980,23 @@ PLAY_BODY = r"""
 """
 
 PLAY_JS = r"""
+// ------------------------------------------------------------------ Maia-3 (human-like, runs in the page)
+let MAIA=null,MAIA_LOADING=null;
+const isMaia=()=>!!(G&&G.level&&String(G.level).startsWith('maia:'));
+const ENG=()=>isMaia()?'Maia':'Stockfish';
+async function maiaLoad(){if(MAIA)return MAIA;if(MAIA_LOADING)return MAIA_LOADING;
+ MAIA_LOADING=(async()=>{const {Maia3}=await import('/maia/maia3.bundle.mjs');
+  const bytes=await (await fetch('/maia/maia3_5m.onnx')).arrayBuffer();
+  const m=new Maia3({variant:'5m',modelBytes:bytes,wasmPaths:'/maia/',numThreads:1});await m.load();MAIA=m;return m})();
+ try{return await MAIA_LOADING}catch(e){MAIA_LOADING=null;throw e}}
+async function maiaMove(){const m=await maiaLoad();const elo=+String(G.level).slice(5);
+ const fen=G.fens[G.fens.length-1],prior=G.fens.slice(Math.max(0,G.fens.length-9),G.fens.length-1);
+ const p=await m.predict({fen,priorFens:prior,selfElo:elo,oppoElo:elo});
+ // like a person: usually the most typical move at this level, sometimes another plausible one
+ const c=p.candidates.filter(x=>x.probability>0.02),tot=c.reduce((a,x)=>a+x.probability,0);
+ let x=Math.random()*tot;for(const k of c){x-=k.probability;if(x<=0)return k.uci}
+ return p.bestMove}
+
 const $=id=>document.getElementById(id);
 const START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 let ENCSEL=null,ENCLIST=null,evT=null,EVF={},imposing=false,coachOn=true,SET=null,G=null,LEG={},sel=null,drag=null,pdown=false,view=null,thinking=false,showEval=false,evalInfo=null,TOK=0;
@@ -997,8 +1014,10 @@ async function setup(){
  let opts='<option value="none">Nessuna: posizione iniziale</option><option value="custom">Mosse personalizzate…</option>';
  for(const [g,label] of SET.groups){const os=SET.openings.filter(o=>o.group===g);if(!os.length)continue;
   opts+=`<optgroup label="${esc(label)}">`+os.flatMap(o=>o.lines.map((l,k)=>`<option value="${o.id}|${k}">${esc(o.name)} – ${esc(l.name)}</option>`)).join('')+'</optgroup>'}
- const lv=SET.levels.map(l=>`<option value="${l.id}">${esc(l.label)}</option>`).join('');
- $('root').innerHTML=`<h1>${FROM?'Continua contro Stockfish':'Gioca contro Stockfish'}</h1><p class="muted" style="margin-top:0">${FROM?'Riparti dalla posizione della revisione e gioca il resto della partita contro Stockfish.':"Imponi un'apertura: Stockfish la seguirà mossa per mossa, poi giocherà libero alla forza che scegli."}</p>
+ const lvo=l=>`<option value="${l.id}">${esc(l.label)}</option>`;
+ const lv=`<optgroup label="Umano (Maia-3): gioca e sbaglia come una persona di quel livello">${SET.levels.filter(l=>l.id.startsWith('maia:')).map(l=>lvo({...l,label:'Umano '+l.label})).join('')}</optgroup>
+  <optgroup label="Stockfish: motore, forza regolabile">${SET.levels.filter(l=>!l.id.startsWith('maia:')).map(l=>lvo({...l,label:'Stockfish '+l.label})).join('')}</optgroup>`;
+ $('root').innerHTML=`<h1>${FROM?'Continua la partita':'Gioca'}</h1><p class="muted" style="margin-top:0">${FROM?'Riparti dalla posizione della revisione e gioca il resto della partita contro il computer.':"Scegli l'avversario: un umano simulato del livello che vuoi (Maia-3) o Stockfish. Puoi imporgli un'apertura: la seguirà mossa per mossa, poi giocherà libero."}</p>
  ${SET.stockfish?'':'<div class="warn">Stockfish non trovato: installalo e imposta il percorso.</div>'}
  <div class="card"><div class="frm">
   ${FROM?`<label>Posizione</label><div><div style="font-weight:600">${esc(FROM.title)}</div><a href="#" class="small" onclick="leaveFrom();return false">Scegli invece un'apertura</a></div>`:''}
@@ -1010,19 +1029,21 @@ async function setup(){
   <label>${FROM?'Mosse fin qui':'Mosse imposte'}</label><div id="sprev" class="small" style="color:#b6bec8"></div>
   <label class="nofrom">Inizio</label><select id="smode"><option value="play">Gioco anch'io le mosse dell'apertura</option><option value="end">Parti dalla posizione finale dell'apertura</option></select>
   <label>Il tuo colore</label><select id="scol"><option value="auto">Automatico (quello dell'apertura)</option><option value="white">Bianco</option><option value="black">Nero</option><option value="random">Casuale</option></select>
-  <label>Forza di Stockfish</label><div><select id="slev">${lv}</select><div id="lvhint" class="small" style="margin-top:6px;display:none"></div></div>
+  <label>Avversario</label><div><select id="slev">${lv}</select><div class="muted small" style="margin-top:6px" id="lvinfo"></div><div id="lvhint" class="small" style="margin-top:6px;display:none"></div></div>
   <label>Coach</label><label style="color:#e7eaee"><input type="checkbox" id="scoach"> giudica ogni mia mossa in tempo reale (Migliore, Errore…)</label>
   <label>Valutazione</label><label style="color:#e7eaee"><input type="checkbox" id="sev"> mostra la barra di valutazione durante la partita</label>
  </div><div style="margin-top:18px"><button class="btn big" onclick="start()">{{i:play}} Inizia la partita</button></div></div>`;
  $('sop').value=[...$('sop').options].some(o=>o.value===pre)?pre:'none';
- $('slev').value=ls('pp_play_level','1400');$('smode').value=ls('pp_play_mode','play');$('scol').value=ls('pp_play_color','auto');$('sev').checked=ls('pp_play_eval','1')==='1';$('scoach').checked=ls('pp_play_coach','1')==='1';
+ $('slev').value=ls('pp_play_level','maia:1400');if(!$('slev').value)$('slev').value='maia:1400';$('smode').value=ls('pp_play_mode','play');$('scol').value=ls('pp_play_color','auto');$('sev').checked=ls('pp_play_eval','1')==='1';$('scoach').checked=ls('pp_play_coach','1')==='1';
  $('sop').onchange=()=>{ENCSEL=null;preview()};$('scus').oninput=preview;$('opq').oninput=()=>drawPick();
  PK.tab=(()=>{const c=chosen();return c?c.o.group:SET.groups[0][0]})();
  const hpo=hp.get('o');
  if(hpo&&hpo.startsWith('eco-'))await pickEnc(hpo,hp.get('l')||0);
+ const lvInfo=()=>{const v=$('slev').value,el=$('lvinfo');if(!el)return;el.textContent=v.startsWith('maia:')?`Gioca le mosse che sceglierebbe una persona di circa ${v.slice(5)} di Elo: sbaglia come lei e ogni partita è diversa.`:'Motore classico: molto preciso, si indebolisce sbagliando apposta ogni tanto.'};
+ $('slev').addEventListener('change',lvInfo);lvInfo();
  const LVREC=hp.get('lv')&&[...$('slev').options].some(o=>o.value===hp.get('lv'))?hp.get('lv'):null;
  if(LVREC){$('slev').value=LVREC;const h=()=>{const el=$('lvhint'),same=$('slev').value===LVREC,lab=$('slev').querySelector(`option[value="${LVREC}"]`).text;
-  el.style.display='';el.innerHTML=same?`<span class="muted">Consigliato per questa preparazione.</span>`:`<span style="color:var(--warnc)">Per questa preparazione è consigliato ${esc(lab)}.</span> <a href="#" onclick="$('slev').value='${LVREC}';$('slev').onchange();return false">Rimetti</a>`};
+  el.style.display='';el.innerHTML=same?`<span class="muted">Consigliato per questa preparazione.</span>`:`<span style="color:var(--warnc)">Per questa preparazione è consigliato ${esc(lab)}.</span> <a href="#" onclick="$('slev').value='${LVREC}';$('slev').dispatchEvent(new Event('change'));return false">Rimetti</a>`};
   $('slev').onchange=h;h()}
  if(FROM){$('sop').value='custom';$('scus').value=FROM.ucis.join(' ');$('scol').value=FROM.color;$('smode').value='end';
   for(const el of [$('sop').parentElement,$('smode'),...document.querySelectorAll('.nofrom')])el.style.display='none'}
@@ -1069,7 +1090,7 @@ async function preview(){const v=$('sop').value;if($('opname'))$('opname').textC
  if(v==='custom'){const t=$('scus').value.trim();if(!t){($('sprev')||{}).innerHTML='<span class="muted">Scrivi le mosse in notazione algebrica (inglese o UCI).</span>';return}
   const r=await post('/api/play/parse',{text:t});if(r.error){($('sprev')||{}).innerHTML=`<span style="color:#ee6b55">${esc(r.error)}</span>`;return}sans=r.sans}
  else if(v!=='none')sans=chosen().l.sans;
- ($('sprev')||{}).innerHTML=sans.length?sans.map((s,k)=>`${k%2?'':`<span class="muted">${k/2+1}.</span>`}${fig(s)}`).join(' '):'<span class="muted">Nessuna: Stockfish gioca libero da subito.</span>'}
+ ($('sprev')||{}).innerHTML=sans.length?sans.map((s,k)=>`${k%2?'':`<span class="muted">${k/2+1}.</span>`}${fig(s)}`).join(' '):'<span class="muted">Nessuna: il computer gioca libero da subito.</span>'}
 async function start(){
  const v=$('sop').value;let forced={ucis:[],sans:[],fens:[START]},name='',side='white';
  if(FROM){forced=await post('/api/play/parse',{text:FROM.ucis.join(' ')});if(forced.error){alert(forced.error);return}name=FROM.title;side=FROM.color}
@@ -1078,28 +1099,28 @@ async function start(){
  let color=$('scol').value;if(color==='auto')color=side;if(color==='random')color=Math.random()<.5?'white':'black';
  const mode=FROM?'end':$('smode').value;
  if(!FROM){lsSet('pp_play_open',v);lsSet('pp_play_mode',mode);lsSet('pp_play_color',$('scol').value)}lsSet('pp_play_level',$('slev').value);showEval=$('sev').checked;lsSet('pp_play_eval',showEval?'1':'0');coachOn=$('scoach').checked;lsSet('pp_play_coach',coachOn?'1':'0');
- G={moves:[],sans:[],fens:[START],forced,forcedOn:forced.ucis.length>0,name,color,level:$('slev').value,levelLabel:$('slev').selectedOptions[0].text,over:false,result:null,reason:null,check:false,msg:'',mode,coach:[],imposed:[]};
+ G={moves:[],sans:[],fens:[START],forced,forcedOn:forced.ucis.length>0,name,color,level:$('slev').value,levelLabel:(SET.levels.find(l=>l.id===$('slev').value)||{label:$('slev').selectedOptions[0].text}).label,over:false,result:null,reason:null,check:false,msg:'',mode,coach:[],imposed:[]};
  if(mode==='end'&&forced.ucis.length){G.moves=[...forced.ucis];G.sans=[...forced.sans];G.fens=[...forced.fens];G.forcedOn=false;
   G.msg=FROM?`Continui da <b>${esc(name)}</b>.`:`Partenza dalla posizione finale di <b>${esc(name)}</b>.`}
- else if(G.forcedOn)G.msg=`Apertura imposta: <b>${esc(name)}</b>. Stockfish la seguirà; se esci dalla linea, da lì giocherà libero.`;
+ else if(G.forcedOn)G.msg=`Apertura imposta: <b>${esc(name)}</b>. ${ENG()} la seguirà; se esci dalla linea, da lì giocherà libero.`;
  view=null;sel=null;imposing=false;TOK++;layout();await refresh();next();
 }
 // ------------------------------------------------------------------ game
 const turn=()=>G.moves.length%2===0?'white':'black';
 function layout(){
  $('root').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-  <div><h1 style="margin:0">Contro Stockfish <span class="muted" style="font-size:15px;font-weight:400">${esc(G.levelLabel)}</span></h1><div class="muted">${G.name?esc(G.name):'Nessuna apertura imposta'} · giochi col ${G.color==='white'?'Bianco':'Nero'}</div></div>
+  <div><h1 style="margin:0">Contro ${ENG()} <span class="muted" style="font-size:15px;font-weight:400">${esc(G.levelLabel)}</span></h1><div class="muted">${G.name?esc(G.name):'Nessuna apertura imposta'} · giochi col ${G.color==='white'?'Bianco':'Nero'}</div></div>
   <button class="btn gray sm" onclick="setup()">{{i:sliders}} Nuova partita</button></div>
  <div class="pl"><div>
   <div class="players"><span id="ptop"></span></div>
   <div class="bw"><div class="evalbar" id="eb" style="${showEval?'':'display:none'}"><div class="w" id="ebw"></div><div class="lbl" id="ebl"></div></div><svg id="pboard" viewBox="0 0 480 480"></svg></div>
   <div class="players"><span id="pbot"></span></div>
   <div class="ctrl"><button onclick="browse(-1)" title="Mossa precedente">{{i:prev}}</button><button onclick="browse(1)" title="Mossa successiva">{{i:next}}</button>
-   <button id="bundo" onclick="undo()">{{i:undo}} Annulla mossa</button><button id="bimp" onclick="impose()" title="Annulla la mossa di Stockfish e scegli tu cosa deve giocare">{{i:hand}} Imponi mossa</button><button id="bres" onclick="resign()">{{i:flag}} Abbandona</button><button onclick="flipB=!flipB;draw()" title="Gira la scacchiera">{{i:flip}}</button><button id="bev" onclick="toggleEval()" title="Barra di valutazione">{{i:evalbar}}</button><button id="snd" onclick="toggleSound()"></button></div>
+   <button id="bundo" onclick="undo()">{{i:undo}} Annulla mossa</button><button id="bimp" onclick="impose()" title="Annulla la mossa del computer e scegli tu cosa deve giocare">{{i:hand}} Imponi mossa</button><button id="bres" onclick="resign()">{{i:flag}} Abbandona</button><button onclick="flipB=!flipB;draw()" title="Gira la scacchiera">{{i:flip}}</button><button id="bev" onclick="toggleEval()" title="Barra di valutazione">{{i:evalbar}}</button><button id="snd" onclick="toggleSound()"></button></div>
  </div><div>
   <div class="card status" id="pstat"></div>
   <div class="card" id="pcoach" style="margin-top:14px;display:none"></div>
-  <div class="card" style="margin-top:14px"><h2>Mosse</h2><div class="mlist" id="plist"></div><div class="muted small" style="margin-top:6px">Sottolineate: <span style="color:#a88865">marrone</span> = apertura imposta, <span style="color:#b36ae2">viola</span> = mosse imposte da te a Stockfish.</div></div>
+  <div class="card" style="margin-top:14px"><h2>Mosse</h2><div class="mlist" id="plist"></div><div class="muted small" style="margin-top:6px">Sottolineate: <span style="color:#a88865">marrone</span> = apertura imposta, <span style="color:#b36ae2">viola</span> = mosse imposte da te al computer.</div></div>
  </div></div>`;
  flipB=G.color==='black';bindBoard();setSndBtn();draw();
 }
@@ -1117,14 +1138,16 @@ async function next(){
   await new Promise(res=>setTimeout(res,450));
   r=await post('/api/play/state',{moves:G.moves,uci:G.forced.ucis[G.moves.length]});
  }else{
-  if(G.forcedOn){G.forcedOn=false;G.msg=`Fine dell'apertura imposta. Da qui Stockfish gioca libero (${esc(G.levelLabel)}).`}
-  const t0=Date.now();r=await post('/api/play/engine',{moves:G.moves,level:G.level});
-  const wait=500-(Date.now()-t0);if(wait>0)await new Promise(res=>setTimeout(res,wait));
+  if(G.forcedOn){G.forcedOn=false;G.msg=`Fine dell'apertura imposta. Da qui ${ENG()} gioca libero (${esc(G.levelLabel)}).`}
+  const t0=Date.now();
+  if(isMaia()){try{const u=await maiaMove();r=await post('/api/play/state',{moves:G.moves,uci:u})}catch(e){r={error:'Maia-3 non è riuscita a muovere: '+(e&&e.message||e)}}}
+  else r=await post('/api/play/engine',{moves:G.moves,level:G.level});
+  const wait=(isMaia()?700+Math.random()*900:500)-(Date.now()-t0);if(wait>0)await new Promise(res=>setTimeout(res,wait));
  }
  if(t!==TOK)return;thinking=false;
  if(r.error){G.msg=`<span style="color:#ee6b55">${esc(r.error)}</span>`;draw();return}
  push(r);
- if(G.forcedOn&&G.moves.length>=G.forced.ucis.length){G.forcedOn=false;G.msg=`Fine dell'apertura imposta: ora giochi tu, e Stockfish giocherà libero (${esc(G.levelLabel)}).`}
+ if(G.forcedOn&&G.moves.length>=G.forced.ucis.length){G.forcedOn=false;G.msg=`Fine dell'apertura imposta: ora giochi tu, e ${ENG()} giocherà libero (${esc(G.levelLabel)}).`}
  next();
 }
 function push(r){G.moves.push(r.uci);G.sans.push(r.san);G.fens.push(r.fen);applyState(r);view=null;sel=null;playMove({san:r.san});draw();if(showEval)updEval()}
@@ -1133,7 +1156,7 @@ async function userMove(u){
  if(G.over||thinking||turn()!==G.color)return;
  const book=G.forcedOn&&G.forced.ucis[G.moves.length]===u;
  if(G.forcedOn){const exp=G.forced.ucis[G.moves.length];
-  if(u!==exp){G.forcedOn=false;G.msg=`Hai lasciato la linea (era ${fig(G.forced.sans[G.moves.length])}). Da qui Stockfish gioca libero.`}}
+  if(u!==exp){G.forcedOn=false;G.msg=`Hai lasciato la linea (era ${fig(G.forced.sans[G.moves.length])}). Da qui ${ENG()} gioca libero.`}}
  const r=await post('/api/play/state',{moves:G.moves,uci:u});if(r.error)return;
  const k=G.moves.length,prev=G.fens[k];
  push(r);
@@ -1142,21 +1165,21 @@ async function userMove(u){
   post('/api/eval',{fen:r.fen,prev,uci:u}).then(ev=>{if(G.moves[k]!==u||!G.coach[k]||!G.coach[k].pending)return;
    G.coach[k]=ev.error?{cls:null,explain:ev.error}:ev;
    if(['brilliant','great','blunder'].includes(ev.cls))playMove({san:'',cls:ev.cls});if(G.over)finish(true);else draw()})}
- if(G.forcedOn&&G.moves.length>=G.forced.ucis.length){G.forcedOn=false;G.msg=`Fine dell'apertura imposta. Da qui Stockfish gioca libero (${esc(G.levelLabel)}).`}
+ if(G.forcedOn&&G.moves.length>=G.forced.ucis.length){G.forcedOn=false;G.msg=`Fine dell'apertura imposta. Da qui ${ENG()} gioca libero (${esc(G.levelLabel)}).`}
  next();
 }
 function impose(){if(!G||G.over)return;
- if(imposing){imposing=false;sel=null;G.msg='Imposizione annullata: Stockfish gioca da solo.';next();return}
- if(turn()===G.color&&!G.moves.length){G.msg='Stockfish non ha ancora mosso: fai la tua mossa.';draw();return}
+ if(imposing){imposing=false;sel=null;G.msg=`Imposizione annullata: ${ENG()} gioca da solo.`;next();return}
+ if(turn()===G.color&&!G.moves.length){G.msg=`${ENG()} non ha ancora mosso: fai la tua mossa.`;draw();return}
  TOK++;thinking=false;
  if(turn()===G.color){G.moves.pop();G.sans.pop();G.fens.pop();G.coach.length=Math.min(G.coach.length,G.moves.length);G.imposed=G.imposed.filter(k=>k<G.moves.length)}
  imposing=true;G.forcedOn=false;view=null;sel=null;
- G.msg=`<b style="color:#b36ae2">Imponi la mossa di Stockfish:</b> muovi un pezzo ${turn()==='white'?'bianco':'nero'}. Premi di nuovo «Imponi mossa» per annullare.`;
+ G.msg=`<b style="color:#b36ae2">Imponi la mossa di ${ENG()}:</b> muovi un pezzo ${turn()==='white'?'bianco':'nero'}. Premi di nuovo «Imponi mossa» per annullare.`;
  refresh().then(draw)}
 async function imposedMove(u){
  const r=await post('/api/play/state',{moves:G.moves,uci:u});if(r.error)return;
  imposing=false;push(r);G.imposed.push(G.moves.length-1);
- G.msg=`Hai imposto <b>${fig(r.san)}</b> a Stockfish. Tocca a te.`;next()}
+ G.msg=`Hai imposto <b>${fig(r.san)}</b> a ${ENG()}. Tocca a te.`;next()}
 async function undo(){if(thinking||imposing||!G.moves.length)return;TOK++;
  let n=turn()===G.color?2:1;if(G.over&&turn()!==G.color)n=1;
  n=Math.min(n,G.moves.length);
@@ -1215,12 +1238,12 @@ function draw(){
   s+=`<circle cx="${x+52}" cy="${y+8}" r="12" fill="${col}" stroke="#fff" stroke-width="1.5"/><text x="${x+52}" y="${y+12.5}" text-anchor="middle" font-size="${sym.length>1&&/^[!?]+$/.test(sym)?11:12}" font-weight="800" fill="#fff">${sym}</text>`}
  if(drag&&drag.moved&&PM[drag.from])s+=`<image href="/pieces/${PM[drag.from]}.svg" x="${drag.pt[0]-33}" y="${drag.pt[1]-33}" width="66" height="66"/>`;
  $('pboard').innerHTML=s;
- const me=`○ ${esc(SET.user)}`.replace('○',G.color==='white'?'○':'●'),sf=`${G.color==='white'?'●':'○'} Stockfish <span class="muted small">${esc(G.levelLabel)}</span>`;
+ const me=`○ ${esc(SET.user)}`.replace('○',G.color==='white'?'○':'●'),sf=`${G.color==='white'?'●':'○'} ${ENG()} <span class="muted small">${esc(G.levelLabel)}</span>`;
  $('ptop').innerHTML=sf;$('pbot').innerHTML=me;
  let st='';
  if(view!==null)st=`<span class="muted">Stai guardando la mossa ${Math.ceil(view/2)}. Premi avanti per tornare alla posizione attuale.</span>`;
  else if(G.over)st=G.msg;
- else st=(thinking?`<div><span class="think"></span>${G.forcedOn?'Stockfish segue l’apertura…':'Stockfish sta pensando…'}</div>`:(turn()===G.color&&!imposing)?'<div><b>Tocca a te.</b></div>':'')+(G.msg?`<div style="margin-top:6px">${G.msg}</div>`:'');
+ else st=(thinking?`<div><span class="think"></span>${G.forcedOn?ENG()+' segue l’apertura…':ENG()+' sta pensando…'}</div>`:(turn()===G.color&&!imposing)?'<div><b>Tocca a te.</b></div>':'')+(G.msg?`<div style="margin-top:6px">${G.msg}</div>`:'');
  $('pstat').innerHTML=st;
  let h='';G.sans.forEach((sn,k)=>{const c=G.coach[k];const ic=c?(c.pending?'<span class="muted small">…</span>':c.cls?icon(c.cls,16):''):'';
   h+=`${k%2?'':`<span class="muted small">${k/2+1}.</span> `}<span class="mv${(view??G.moves.length)===k+1?' on':''}${k<G.forced.ucis.length&&G.forced.ucis[k]===G.moves[k]?' forced':''}${G.imposed.includes(k)?' imp':''}" onclick="view=${k+1}===G.moves.length?null:${k+1};draw();if(showEval)updEval()">${ic}${G.imposed.includes(k)?'<span style="color:#b36ae2">{{i:hand}}</span>':''}${ic?' ':''}${fig(sn)}</span> `});
@@ -1461,7 +1484,7 @@ function drawOpp(){const r=OPP;if(!r.games){$('ores').innerHTML=`<div class="car
    ${B.line.ucis.length?`<div class="sub">La sua linea tipica <span class="muted small">(${B.line.games} partite)</span></div><div class="line">${sanLine(B.line.sans)}</div>${trainBtn(B.line,'white',`Linea tipica di ${r.user} col nero`)}`:''}
    <div class="sub">Aperture</div>${opTable(B.openings,1)}</div>
  </div>
- <p class="muted small" style="margin-top:12px">Le percentuali sono i punti che fa lui con quella mossa o apertura: in verde dove rende poco (buono per te), in rosso dove è più forte. Allenandoti, Stockfish gioca a circa ${esc(r.level)} di Elo.</p>`}
+ <p class="muted small" style="margin-top:12px">Le percentuali sono i punti che fa lui con quella mossa o apertura: in verde dove rende poco (buono per te), in rosso dove è più forte. Allenandoti, l'avversario è ${esc(r.level_label)}: gioca come una persona del suo livello.</p>`}
 // ------------------------------------------------------------------ level
 async function loadLevel(){const r=await post('/api/prep/level',{site:LF.site,tc:LF.tc,...(LSEL?{lo:LSEL,hi:LSEL+100}:{})});LVL=r;drawLevel()}
 function pickBand(lo){LSEL=lo;loadLevel()}
@@ -1477,7 +1500,7 @@ function drawLevel(){const r=LVL;
  if(r.range){const W=r.white||{},B=r.black||{};const lv=r.level;
   const vs=W.vs;const trainVs=vs&&vs.replies.length?`<a class="btn gray sm" href="/gioca#${new URLSearchParams({from:[vs.uci,vs.replies[0].uci].join(','),c:'white',t:`1.${vs.your} ${vs.replies[0].san}, come i ${r.range.lo}–${r.range.hi}`,lv}).toString()}">{{i:play}} Allenati su 1.${esc(vs.your)} ${esc(vs.replies[0].san)}</a>`:'';
   det=`<div class="card" style="margin-top:16px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><h2 style="margin:0">Contro ${r.range.lo}–${r.range.hi}</h2>
-   <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sm" href="/gioca#${new URLSearchParams({lv}).toString()}">{{i:pawn}} Gioca contro Stockfish ${esc(lv)}</a>${trainVs}</div></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sm" href="/gioca#${new URLSearchParams({lv}).toString()}">{{i:pawn}} Gioca contro ${esc(r.level_label)}</a>${trainVs}</div></div>
    <div class="kpis" style="margin-top:14px">
     <div class="kpi"><div class="v" style="color:${scol(r.record.score)}">${pct(r.record.score)}</div><div class="l">punti (${r.record.win}V ${r.record.draw}P ${r.record.loss}S)</div></div>
     ${r.acc!=null?`<div class="kpi"><div class="v">${r.acc}</div><div class="l">precisione media</div></div>`:''}

@@ -1,0 +1,47 @@
+# Checks the Maia-3 files shipped with PostPartita: fingerprints, antivirus with up-to-date
+# signatures, and same moves as the official model from the University of Toronto.
+name: Verifica Maia-3
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fingerprints of the Maia-3 files
+        run: sha256sum -c tools/maia.sha256
+
+      - name: Antivirus (ClamAV, latest signatures)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq clamav
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --quiet
+          clamscan --recursive --infected --exclude-dir='^\./\.git' .
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Official Maia-3 (PyTorch, CPU)
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install "git+https://github.com/CSSLab/maia3@1e13597" chess huggingface-hub
+          python -m maia3.cache --model maia3-5m
+
+      - name: Maia-3 as shipped (maia3-js, no install scripts)
+        run: |
+          mkdir node && cd node && npm init -y >/dev/null
+          npm install --ignore-scripts --no-fund maia3-js@0.2.0 onnxruntime-node@1.31.1
+          npm audit --omit=dev
+          cp ../tools/maia_js_predict.mjs .
+
+      - name: Same moves as the official model
+        run: python tools/verify_maia.py node postpartita/maia/maia3_5m.onnx

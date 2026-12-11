@@ -276,6 +276,23 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/":
                 return self.page(HOME_HTML)
+            if path.startswith("/maia/"):
+                name = path[6:]
+                types = {"maia3.bundle.mjs": "text/javascript", "ort-wasm-simd-threaded.mjs": "text/javascript",
+                         "ort-wasm-simd-threaded.wasm": "application/wasm", "maia3_5m.onnx": "application/octet-stream"}
+                if name in types:
+                    with open(os.path.join(os.path.dirname(__file__), "maia", name), "rb") as f:
+                        data = f.read()
+                    self.send_response(200)
+                    self.send_header("Content-Type", types[name])
+                    self.send_header("Cache-Control", "max-age=86400")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    try:
+                        self.wfile.write(data)
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                        pass
+                    return
             if path.startswith("/fonts/"):
                 name = path[7:]
                 if re.fullmatch(r"plex-[456]00\.woff2", name):

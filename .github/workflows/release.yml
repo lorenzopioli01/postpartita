@@ -90,16 +90,37 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$ver" "/DRoot=$PWD" "$PWD\installer\postpartita.iss"
           Get-ChildItem dist\PostPartita-Setup-*.exe
 
-      - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/PostPartita-Setup-*.exe
-          generate_release_notes: true
-
-      - name: Keep the installer (manual runs)
-        if: "!startsWith(github.ref, 'refs/tags/v')"
+      - name: Keep the installer for the next steps
         uses: actions/upload-artifact@v4
         with:
           name: PostPartita-Setup
           path: dist/PostPartita-Setup-*.exe
+
+  scan:
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PostPartita-Setup
+      - name: Antivirus on the installer (ClamAV, latest signatures)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq clamav
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --quiet
+          clamscan --infected PostPartita-Setup-*.exe
+          sha256sum PostPartita-Setup-*.exe
+
+  publish:
+    needs: scan
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PostPartita-Setup
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: PostPartita-Setup-*.exe
+          generate_release_notes: true

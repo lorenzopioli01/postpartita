@@ -105,11 +105,20 @@ def _openings(games: List[dict], limit: int = 8) -> List[dict]:
 
 
 def nearest_level(elo: Optional[int]) -> str:
-    from .play import LEVELS
-    nums = [int(k) for k in LEVELS if k.isdigit()]
+    """Training opponent for that rating: Maia-3 (human-like) from 600 to 2600, Stockfish above."""
+    from .play import LEVELS, MAIA_ELOS
     if not elo:
-        return "1400"
+        return "maia:1400"
+    if elo <= MAIA_ELOS[-1] + 50:
+        return f"maia:{min(MAIA_ELOS, key=lambda n: (abs(n - elo), n))}"
+    nums = [int(k) for k in LEVELS if k.isdigit()]
     return str(min(nums, key=lambda n: abs(n - elo)))
+
+
+def level_label(level: str) -> str:
+    from .play import LEVELS, engine_name
+    lab = LEVELS.get(level, {}).get("label", level)
+    return f"{engine_name(level)} {lab}"
 
 
 def _my_first_moves() -> Dict[str, str]:
@@ -206,7 +215,7 @@ def opponent_report(site: str, user: str, time_class: str = "") -> dict:
         "rating": rating, "ratings": [{"tc": k, "label": TC_IT.get(k, k), "rating": v} for k, v in ratings.items()],
         "record": _record([g["my_result"] for g in games]),
         "white": sides["white"], "black": sides["black"], "weak": weak,
-        "h2h": h2h, "level": nearest_level(rating), "you": _my_first_moves(),
+        "h2h": h2h, "level": nearest_level(rating), "level_label": level_label(nearest_level(rating)), "you": _my_first_moves(),
         "since": min(g.get("end_time") or 0 for g in games),
     }
 
@@ -255,6 +264,7 @@ def level_report(lo: Optional[int] = None, hi: Optional[int] = None, site: str =
     out["range"] = {"lo": lo, "hi": hi}
     out["record"] = _record([g["my_result"] for g in sel])
     out["level"] = nearest_level((lo + hi) // 2)
+    out["level_label"] = level_label(out["level"])
     if not sel:
         return out
     accs = [x for x in (acc(g) for g in sel) if x is not None]

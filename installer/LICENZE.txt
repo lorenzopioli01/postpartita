@@ -13,6 +13,9 @@ Contiene anche i componenti qui sotto, ognuno con la propria licenza.
 - Carattere IBM Plex Sans - SIL Open Font License 1.1
 - Nomi e mosse delle aperture: progetto "chess-openings" di Lichess - CC0
   https://github.com/lichess-org/chess-openings
+- Maia-3 (avversario umano), CSSLab - Universita' di Toronto - software libero (codice AGPL v3)
+  https://github.com/CSSLab/maia3
+- maia3-js - MIT ; ONNX Runtime Web (Microsoft) - MIT ; chess.js - BSD-2-Clause
 - pywebview (finestra dell'app) - BSD
   https://github.com/r0x0r/pywebview
 - Python - Python Software Foundation License

@@ -1,6 +1,12 @@
 """What's new in each version: shown once, right after the app updates itself."""
 
 NEWS = {
+    "0.3.0": [
+        "Nuovo avversario umano: in Gioca puoi scegliere Maia-3, un'intelligenza artificiale dell'Università di Toronto che gioca come una persona del livello che scegli, da 600 a 2600 di Elo. Sbaglia come sbaglierebbe lei e ogni partita è diversa.",
+        "Prepara ti fa allenare contro Maia-3 alla forza della fascia o dell'avversario che stai studiando.",
+        "Maia-3 funziona dentro l'app, anche senza internet. Prima di includerla l'abbiamo controllata: solo calcoli, nessun accesso a internet, nessuna vulnerabilità nota.",
+        "Ogni nuova versione viene ora controllata con l'antivirus prima di essere pubblicata.",
+    ],
     "0.2.9": [
         "La tua mossa più bella: nella pagina Partite trovi la tua mossa brillante (o la grande mossa) più recente, da rivedere con un tocco.",
         "Puoi incollare nelle Impostazioni anche il link del tuo profilo chess.com o Lichess, o scrivere @nome: l'app prende da sola lo username.",

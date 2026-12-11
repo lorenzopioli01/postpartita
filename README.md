@@ -126,6 +126,15 @@ diversa da quella di Stockfish vale lo stesso se è altrettanto buona.
   errori a quel livello, cosa giocano i tuoi avversari di quella fascia e le tattiche che ti sfuggono.
   Un tasto avvia una partita contro Stockfish a quella forza.
 
+**Avversario umano (Maia-3):** in *Gioca* puoi scegliere, oltre a Stockfish, un avversario che gioca
+come una persona di un certo livello, da 600 a 2600 di Elo. È Maia-3, il modello dell'Università di
+Toronto allenato su milioni di partite umane di Lichess: sceglie le mosse che farebbe un giocatore di
+quel livello (sbagli compresi), pescandole secondo le sue probabilità, così ogni partita è diversa.
+Gira dentro la pagina (anche sul telefono e senza internet); *Prepara* lo usa per allenarti alla
+forza della fascia o dell'avversario che studi. File, provenienza e controlli di sicurezza:
+`postpartita/maia/README.txt`; il workflow *Verifica Maia-3* confronta a ogni versione il modello
+incluso con quello ufficiale e passa l'antivirus.
+
 ## App desktop per Windows
 
 Fai doppio clic su **`Crea o aggiorna app.bat`** (nella cartella del progetto). La prima volta prepara
@@ -231,6 +240,8 @@ postpartita/
   puzzles.py    puzzle dai tuoi errori
   prep.py       preparazione: avversario e fascia di Elo
   desktop.py    app desktop (finestra propria)
+  maia/         Maia-3: modello, motore WebAssembly e libreria (vedi maia/README.txt)
+  update.py     aggiornamenti automatici e backup
   web.py        server locale e coda di analisi
   pages.py      le pagine dell'app (nessuna risorsa esterna, funziona offline)
   store.py      configurazione e cache in ~/.postpartita

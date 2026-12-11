@@ -277,9 +277,12 @@ class PrepTest(unittest.TestCase):
 
     def test_nearest_level(self):
         from postpartita import prep
-        self.assertEqual(prep.nearest_level(1290), "1200")
-        self.assertEqual(prep.nearest_level(1590), "1600")
-        self.assertEqual(prep.nearest_level(None), "1400")
+        self.assertEqual(prep.nearest_level(1290), "maia:1300")
+        self.assertEqual(prep.nearest_level(1250), "maia:1200")
+        self.assertEqual(prep.nearest_level(450), "maia:600")
+        self.assertEqual(prep.nearest_level(2800), "2500")
+        self.assertEqual(prep.nearest_level(None), "maia:1400")
+        self.assertEqual(prep.level_label("maia:1300"), "Maia-3 ≈1300")
 
 
 class UpdateTest(unittest.TestCase):

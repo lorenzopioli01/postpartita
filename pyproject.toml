@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "postpartita"
-version = "0.2.9"
+version = "0.3.0"
 description = "Revisione post-partita gratuita e locale (Stockfish) per le tue partite chess.com e Lichess, con statistiche."
 readme = "README.md"
 license = { text = "GPL-3.0-or-later" }
@@ -21,4 +21,4 @@ postpartita = "postpartita.cli:entry"
 packages = ["postpartita"]
 
 [tool.setuptools.package-data]
-postpartita = ["pieces/*.svg", "pieces/LICENSE.txt", "eco/*.tsv", "eco/LICENSE.txt", "fonts/*.woff2", "fonts/LICENSE.txt"]
+postpartita = ["pieces/*.svg", "pieces/LICENSE.txt", "eco/*.tsv", "eco/LICENSE.txt", "fonts/*.woff2", "fonts/LICENSE.txt", "maia/*"]

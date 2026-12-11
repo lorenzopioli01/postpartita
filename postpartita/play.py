@@ -32,6 +32,15 @@ LEVELS = {
     "2500": {"label": "2500", "elo": 2500},
     "max": {"label": "Massima forza", "time": 1.0},
 }
+# Maia-3: plays like a human of that rating. It runs inside the page (see postpartita/maia),
+# so the server never computes these moves; the entries give names and labels.
+MAIA_ELOS = list(range(600, 2601, 100))
+for _e in MAIA_ELOS:
+    LEVELS[f"maia:{_e}"] = {"label": f"≈{_e}", "maia": _e}
+
+
+def engine_name(level: str) -> str:
+    return "Maia-3" if str(level).startswith("maia:") else "Stockfish"
 
 REASON_IT = {
     chess.Termination.CHECKMATE: "scacco matto",
@@ -120,6 +129,8 @@ class Player:
         if board.outcome(claim_draw=True):
             raise ValueError("la partita è già finita")
         cfg = LEVELS.get(level, LEVELS["1400"])
+        if "maia" in cfg:
+            raise ValueError("le mosse di Maia-3 vengono calcolate nella pagina")
         with self.lock:
             eng = self._engine(path)
             opts = {}
@@ -158,7 +169,8 @@ class Player:
                     node.comments = [note]
                 else:
                     node.comment = note
-        sf = f"Stockfish {LEVELS.get(level, {}).get('label', level)}"
+        lab = LEVELS.get(level, {}).get("label", level)
+        sf = f"{engine_name(level)} {lab}"
         game.headers["Event"] = "PostPartita contro Stockfish"
         game.headers["Site"] = "PostPartita"
         game.headers["Date"] = datetime.date.today().strftime("%Y.%m.%d")
