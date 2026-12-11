@@ -8,6 +8,7 @@ Fails if they choose a different move too often. Used by .github/workflows/verif
 """
 
 import json
+import os
 import random
 import subprocess
 import sys
@@ -49,8 +50,11 @@ def official(boards, cmd):
 
 def shipped(boards, node_dir, model):
     items = [{"fen": b.fen(), "elo": elo} for elo in ELOS for b in boards]
-    r = subprocess.run(["node", "maia_js_predict.mjs", model], input=json.dumps(items), text=True,
-                       capture_output=True, cwd=node_dir, check=True)
+    r = subprocess.run(["node", "maia_js_predict.mjs", os.path.abspath(model)], input=json.dumps(items),
+                       text=True, capture_output=True, cwd=node_dir)
+    if r.returncode != 0:
+        print(r.stdout[-2000:], r.stderr[-4000:], sep="\n", file=sys.stderr)
+        raise SystemExit(f"maia3-js failed (exit code {r.returncode})")
     return [x["best"] for x in json.loads(r.stdout)], items
 
 
