@@ -339,3 +339,26 @@ class UpdateTest(unittest.TestCase):
         r = update.restore_bytes(buf.getvalue())
         self.assertEqual(r["files"], 0)
         self.assertFalse(os.path.exists(os.path.join(os.path.dirname(store.HOME), "evil.json")))
+
+
+class AccountsTest(unittest.TestCase):
+    def test_clean_user(self):
+        self.assertEqual(fetch.clean_user("https://www.chess.com/member/Hikaru"), "Hikaru")
+        self.assertEqual(fetch.clean_user("chess.com/it/member/someone_1"), "someone_1")
+        self.assertEqual(fetch.clean_user("https://lichess.org/@/DrNykterstein"), "DrNykterstein")
+        self.assertEqual(fetch.clean_user("  @magnus  "), "magnus")
+        self.assertEqual(fetch.clean_user(""), "")
+
+    def test_belongs(self):
+        cfg = {"chesscom": "Me", "lichess": "MeToo"}
+        self.assertTrue(store.belongs({"site": "chess.com", "white": "me", "black": "x"}, cfg))
+        self.assertFalse(store.belongs({"site": "chess.com", "white": "old", "black": "x"}, cfg))
+        self.assertTrue(store.belongs({"site": "lichess", "white": "x", "black": "metoo"}, cfg))
+        self.assertTrue(store.belongs({"site": "chess.com", "white": "a", "black": "b", "imported": True}, cfg))
+        self.assertTrue(store.belongs({"site": "stockfish", "white": "a", "black": "b"}, cfg))
+        self.assertFalse(store.belongs({"site": "lichess", "white": "a", "black": "b"}, {"chesscom": "", "lichess": ""}))
+
+    def test_news_for_current_version(self):
+        from postpartita import __version__
+        from postpartita.news import NEWS
+        self.assertIn(__version__, NEWS)

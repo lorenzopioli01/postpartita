@@ -23,6 +23,33 @@ class FetchError(RuntimeError):
     pass
 
 
+class NotFound(FetchError):
+    pass
+
+
+def clean_user(text: str) -> str:
+    """Accept a bare name, '@name' or a profile link and return just the username."""
+    t = (text or "").strip()
+    m = re.search(r"(?:chess\.com/(?:[a-z]{2}/)?(?:member|players?)/|lichess\.org/@/)([A-Za-z0-9_-]+)", t, re.I)
+    if m:
+        return m.group(1)
+    t = t.lstrip("@").strip().strip("/")
+    return t.split()[0] if t else ""
+
+
+def user_exists(site: str, user: str) -> Optional[bool]:
+    """True/False when the site answered, None when it could not be reached."""
+    url = (f"https://api.chess.com/pub/player/{user.lower()}" if site == "chess.com"
+           else f"https://lichess.org/api/user/{user}")
+    try:
+        _get(url)
+        return True
+    except NotFound:
+        return False
+    except FetchError:
+        return None
+
+
 def _get(url: str, accept: str = "application/json") -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept})
     for attempt in range(3):
@@ -34,7 +61,7 @@ def _get(url: str, accept: str = "application/json") -> bytes:
                 time.sleep(30 if "lichess" in url else 5)
                 continue
             if e.code == 404:
-                raise FetchError(f"non trovato: {url}")
+                raise NotFound(f"non trovato: {url}")
             raise FetchError(f"HTTP {e.code} da {url}")
         except urllib.error.URLError as e:
             raise FetchError(f"rete non raggiungibile ({e.reason})")
@@ -110,7 +137,10 @@ def _chesscom_game(g: dict, user: str) -> Optional[dict]:
 def chesscom_games(user: str, months: int = 3) -> List[dict]:
     if not user:
         return []
-    data = json.loads(_get(f"https://api.chess.com/pub/player/{user.lower()}/games/archives"))
+    try:
+        data = json.loads(_get(f"https://api.chess.com/pub/player/{user.lower()}/games/archives"))
+    except NotFound:
+        raise FetchError(f"l'utente «{user}» non esiste su chess.com: controlla il nome nelle Impostazioni")
     archives = data.get("archives", [])[-months:]
     out = []
     for url in reversed(archives):
@@ -148,11 +178,14 @@ def _lichess_game(g: dict, user: str) -> Optional[dict]:
 def lichess_games(user: str, max_games: int = 60) -> List[dict]:
     if not user:
         return []
-    raw = _get(
-        f"https://lichess.org/api/games/user/{user}?max={max_games}&clocks=true&opening=true"
-        f"&pgnInJson=true&moves=true&tags=true",
-        accept="application/x-ndjson",
-    )
+    try:
+        raw = _get(
+            f"https://lichess.org/api/games/user/{user}?max={max_games}&clocks=true&opening=true"
+            f"&pgnInJson=true&moves=true&tags=true",
+            accept="application/x-ndjson",
+        )
+    except NotFound:
+        raise FetchError(f"l'utente «{user}» non esiste su Lichess: controlla il nome nelle Impostazioni")
     out = []
     for line in raw.decode().splitlines():
         if line.strip():

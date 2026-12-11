@@ -21,6 +21,14 @@ nav a.l:hover{color:var(--tx);text-decoration:none} nav a.l.on{color:var(--tx);b
 .upd .in{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;background:rgba(211,165,74,.1);border:1px solid rgba(211,165,74,.45);border-radius:10px;padding:11px 14px}
 .upd .tx{flex:1 1 260px} .upd .tx b{color:var(--acc)} .upd .bar{height:6px;background:var(--s2);border-radius:3px;overflow:hidden;margin-top:6px;max-width:320px} .upd .bar div{height:100%;background:var(--acc)}
 .upd a.x{color:var(--mu);cursor:pointer} @media(max-width:640px){.upd{padding:0 12px;margin-top:12px}}
+.hl[hidden]{display:none} .hl{display:flex;gap:18px;align-items:center;margin-bottom:18px}
+.hl svg.mb{width:150px;height:150px;flex:none;border-radius:6px}
+.hl .t{flex:1;min-width:0} .hl .k{color:var(--mu);font-size:13px;margin-bottom:2px}
+.hl .m{font-size:22px;font-weight:600;letter-spacing:-.01em;display:flex;align-items:center;gap:10px;margin:2px 0 4px}
+@media(max-width:640px){.hl svg.mb{width:112px;height:112px} .hl .m{font-size:19px}}
+.news{position:fixed;inset:0;background:rgba(10,12,16,.72);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px}
+.news .box{background:var(--s1);border:1px solid var(--line2);border-radius:14px;max-width:520px;width:100%;padding:24px;max-height:90vh;overflow:auto}
+.news h2{font-size:20px;margin:0 0 4px} .news ul{padding-left:20px;margin:14px 0 20px} .news li{margin:8px 0}
 .datarow{display:flex;gap:8px 10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
 .wrap{max-width:1200px;margin:0 auto;padding:32px 28px 72px}
 .card{background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
@@ -164,6 +172,17 @@ function ppUpdWatch(){const box=document.getElementById('upd');box.hidden=false;
   else if(j.state==='error'){box.innerHTML=`<div class="in"><div class="tx">Aggiornamento non riuscito: ${String(j.error).replace(/</g,'&lt;')}. Riprova più tardi.</div></div>`}};
  tick()}
 setTimeout(()=>ppUpdate(false),1200);
+(async()=>{let v;try{v=await fetch('/api/ping').then(r=>r.json())}catch(e){return}
+ let seen=null;try{seen=localStorage.getItem('pp_seen_version')}catch(e){return}
+ try{localStorage.setItem('pp_seen_version',v.version)}catch(e){}
+ if(!seen||seen===v.version||!v.news||!v.news.length)return;
+ const e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const d=document.createElement('div');d.className='news';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
+ d.innerHTML=`<div class="box"><h2>Novità di PostPartita ${e(v.version)}</h2><div class="muted small">Aggiornamento completato: le tue partite e analisi sono al loro posto.</div>
+  <ul>${v.news.map(x=>`<li>${e(x)}</li>`).join('')}</ul><button class="btn" id="newsok">Ottimo, andiamo</button></div>`;
+ document.body.appendChild(d);const close=()=>d.remove();d.querySelector('#newsok').onclick=close;d.onclick=ev=>{if(ev.target===d)close()};
+ document.addEventListener('keydown',function k(ev){if(ev.key==='Escape'){close();document.removeEventListener('keydown',k)}});
+ d.querySelector('#newsok').focus()})();
 
 const CLS={brilliant:['!!','#1baca6','Brillante'],great:['!','#5c8bb0','Grande mossa'],best:['★','#81b64c','Migliore'],
 excellent:['{{i:thumb}}','#96bc4b','Eccellente'],good:['✓','#97af8b','Buona'],book:['{{i:book}}','#a88865','Teoria'],
@@ -250,6 +269,7 @@ HOME_BODY = r"""
   <div><h1>Le tue partite</h1><div class="muted" id="who"></div></div>
   <a class="btn big" href="/analyze?last=1">{{i:bolt}} Analizza l'ultima partita</a>
  </div>
+ <div class="card hl" id="hl" hidden></div>
  <div class="card" id="setup" style="display:none;margin-bottom:18px">
   <h2>Impostazioni</h2>
   <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
@@ -348,9 +368,32 @@ async function restore(inp){const f=inp.files[0];inp.value='';if(!f)return;
  if(r.error){$('datamsg').innerHTML=`<span style="color:#f08a83">${esc(r.error)}</span>`;return}
  $('datamsg').innerHTML=`<span style="color:#8fd18a">Ripristinati ${r.analyses} partite analizzate e i tuoi progressi.</span>`;setTimeout(()=>location.reload(),1500)}
 async function saveCfg(){
- const r=await fetch('/api/config',{method:'POST',body:JSON.stringify({chesscom:$('cc').value,lichess:$('li').value,depth:+$('dp').value,max_time:+$('mt').value})}).then(r=>r.json());
- $('setup').style.display='none'; load(true);
+ const b=document.querySelector('#setup .btn');b.disabled=true;
+ const r=await fetch('/api/config',{method:'POST',body:JSON.stringify({chesscom:$('cc').value,lichess:$('li').value,depth:+$('dp').value,max_time:+$('mt').value})}).then(r=>r.json()).catch(()=>({error:'salvataggio non riuscito'}));
+ b.disabled=false;
+ if(r.error){$('datamsg').innerHTML=`<span style="color:#f08a83">${esc(r.error)}</span>`;return}
+ $('datamsg').textContent='';$('setup').style.display='none'; load(true); loadHL();
 }
+for(const id of ['cc','li'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter')saveCfg()});
+function miniBoard(fen,uci,flip,cls){const PM={};let s='';const XY=q=>{const f=q.charCodeAt(0)-97,r=+q[1]-1;return flip?[(7-f)*60,r*60]:[f*60,(7-r)*60]};
+ for(let r=0;r<8;r++)for(let f=0;f<8;f++)s+=`<rect x="${f*60}" y="${r*60}" width="60" height="60" fill="${(r+f)%2?'#7f97aa':'#e6e1d3'}"/>`;
+ const col=CLS[cls]?CLS[cls][1]:'#d3a54a';
+ for(const q of [uci.slice(0,2),uci.slice(2,4)]){const [x,y]=XY(q);s+=`<rect x="${x}" y="${y}" width="60" height="60" fill="${col}" opacity=".45"/>`}
+ fen.split(' ')[0].split('/').forEach((row,ri)=>{let fi=0;for(const ch of row){if(/\d/.test(ch)){fi+=+ch;continue}
+  const q='abcdefgh'[fi]+(8-ri),[x,y]=XY(q);s+=`<image href="/pieces/${(ch===ch.toUpperCase()?'w':'b')+ch.toUpperCase()}.svg" x="${x}" y="${y}" width="60" height="60"/>`;fi++}});
+ const [x1,y1]=XY(uci.slice(0,2)),[x2,y2]=XY(uci.slice(2,4)),ax=x1+30,ay=y1+30,bx=x2+30,by=y2+30,L=Math.hypot(bx-ax,by-ay),ux=(bx-ax)/L,uy=(by-ay)/L,ex=bx-ux*18,ey=by-uy*18;
+ s+=`<g opacity=".9"><line x1="${ax}" y1="${ay}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-width="12" stroke-linecap="round"/><polygon points="${bx},${by} ${ex-uy*18},${ey+ux*18} ${ex+uy*18},${ey-ux*18}" fill="${col}"/></g>`;
+ return `<svg class="mb" viewBox="0 0 480 480" aria-hidden="true">${s}</svg>`}
+async function loadHL(){const el=$('hl');let r;try{r=await fetch('/api/highlight').then(r=>r.json())}catch(e){return}
+ const m=r.move;if(!m){el.hidden=true;return}
+ const no=m.color==='white'?`${m.move_no}.`:`${m.move_no}…`;
+ el.innerHTML=`${miniBoard(m.fen,m.uci,m.color==='black',m.cls)}<div class="t"><div class="k">La tua mossa più bella</div>
+  <div class="m">${icon(m.cls,24)}<span>${no}${fig(esc(m.san))}</span></div>
+  <div class="muted small">${CLS[m.cls][2]} contro ${esc(m.opponent||'?')}${m.date?' · '+fmtDate(m.date):''}</div>
+  <a class="btn sm" style="margin-top:12px" href="/game/${encodeURIComponent(m.game_id)}#ply=${m.ply}">{{i:play}} Rivedila</a></div>`;
+ el.hidden=false}
+fetch('/api/ping').then(r=>r.json()).then(v=>{if(v.desktop){const c=$('bmcard');if(c)c.style.display='none'}}).catch(()=>{});
+loadHL();
 async function batch(){
  const r=await fetch('/api/analyze_batch',{method:'POST',body:JSON.stringify({n:20})}).then(r=>r.json());
  $('q').textContent=r.queued?`${r.queued} partite in coda`:'Tutte le partite recenti sono già analizzate'; load(false);

@@ -31,6 +31,7 @@ def _running_instance(port: int) -> bool:
 def main() -> int:
     from . import web
 
+    web.DESKTOP = True
     if _running_instance(PORT):
         port, ours = PORT, False
     else:

@@ -10,6 +10,7 @@ import threading
 import traceback
 import urllib.parse
 import webbrowser
+from typing import Optional
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import fetch, stats, store
@@ -97,10 +98,38 @@ def refresh(quick: bool = False) -> dict:
     return errors
 
 
+DESKTOP = False   # set by the desktop app (its own window, no browser)
+HIGHLIGHT_KINDS = ("brilliant", "great")
+
+
+def highlight() -> Optional[dict]:
+    """Your best recent move: the latest brilliant move, otherwise the latest great move."""
+    best = None
+    for a in store.all_analyses():
+        g = a.get("game") or {}
+        me = g.get("my_color")
+        if not me:
+            continue
+        for i, m in enumerate(a["moves"]):
+            if m["color"] != me or m["cls"] not in HIGHLIGHT_KINDS:
+                continue
+            key = (HIGHLIGHT_KINDS[::-1].index(m["cls"]), g.get("end_time") or 0, -m["ply"])
+            if best is None or key > best[0]:
+                opp = g.get("black") if me == "white" else g.get("white")
+                best = (key, {"game_id": g.get("id") or a["id"], "ply": m["ply"], "fen": a["fens"][i],
+                              "uci": m["uci"], "san": m["san"], "cls": m["cls"], "color": me,
+                              "opponent": opp, "date": g.get("end_time"), "explain": m.get("explain", ""),
+                              "move_no": (m["ply"] + 1) // 2})
+    return best[1] if best else None
+
+
 def games_list() -> list:
     done = store.analysed_ids()
+    cfg = store.load_config()
     out = []
     for g in store.load_games().values():
+        if not store.belongs(g, cfg):
+            continue
         row = {k: v for k, v in g.items() if k != "pgn"}
         row["status"] = status_of(g["id"])["state"] if g["id"] in JOBS else ("done" if g["id"] in done else "none")
         if g["id"] in done and g.get("my_color"):
@@ -165,6 +194,7 @@ def resolve(url_or_pgn: str) -> str:
     text = url_or_pgn.strip()
     if text.startswith("[") or text.startswith("1."):
         g = fetch.from_pgn(text, [cfg["chesscom"], cfg["lichess"]])
+        g["imported"] = True
         store.save_games([g])
         return g["id"]
     parsed = fetch.parse_game_url(text)
@@ -177,6 +207,7 @@ def resolve(url_or_pgn: str) -> str:
             g = fetch.lichess_game(ident, cfg["lichess"])
             if not g:
                 raise fetch.FetchError("variante non supportata (solo scacchi standard)")
+            g["imported"] = True
             store.save_games([g])
         return gid
     gid = f"chesscom-{ident}"
@@ -293,7 +324,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/api/ping":
                 from . import __version__
-                return self.json({"app": "postpartita", "version": __version__})
+                from .news import NEWS
+                return self.json({"app": "postpartita", "version": __version__, "desktop": DESKTOP,
+                                  "news": NEWS.get(__version__, [])})
+            if path == "/api/highlight":
+                return self.json({"move": highlight()})
             if path == "/puzzle":
                 return self.page(PUZZLE_HTML)
             if path == "/api/puzzles":
@@ -474,9 +509,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"id": gid})
             if path == "/api/config":
                 cfg = store.load_config()
-                for k in ("chesscom", "lichess", "stockfish"):
-                    if k in data:
-                        cfg[k] = str(data[k]).strip()
+                for k, site, label in (("chesscom", "chess.com", "chess.com"), ("lichess", "lichess", "Lichess")):
+                    if k not in data:
+                        continue
+                    name = fetch.clean_user(str(data[k]))
+                    if name and name.lower() != (cfg.get(k) or "").lower() and fetch.user_exists(site, name) is False:
+                        return self.json({"error": f"«{name}» non esiste su {label}: controlla come è scritto."}, 400)
+                    cfg[k] = name
+                if "stockfish" in data:
+                    cfg["stockfish"] = str(data["stockfish"]).strip()
                 if "max_time" in data:
                     cfg["max_time"] = max(0.05, min(5.0, float(data["max_time"])))
                 if "depth" in data:

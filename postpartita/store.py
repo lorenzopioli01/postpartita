@@ -188,12 +188,32 @@ def with_tactics(gid: str, a: Optional[dict]) -> Optional[dict]:
     return a
 
 
+def belongs(g: dict, cfg: Optional[dict] = None) -> bool:
+    """Is this one of the current accounts' games? Games added by hand (links, PGN, games
+    against Stockfish) always count; downloaded ones only for the current usernames, so
+    switching account does not mix two people's games (nothing is deleted)."""
+    if not g:
+        return False
+    if g.get("imported"):
+        return True
+    site = g.get("site")
+    if site not in ("chess.com", "lichess"):
+        return True
+    cfg = cfg or load_config()
+    me = ((cfg.get("chesscom") if site == "chess.com" else cfg.get("lichess")) or "").lower()
+    return bool(me) and me in ((g.get("white") or "").lower(), (g.get("black") or "").lower())
+
+
 def all_analyses() -> List[dict]:
     games = load_games()
+    cfg = load_config()
     out = []
     for gid in analysed_ids():
+        g = games.get(gid)
+        if g is not None and not belongs(g, cfg):
+            continue
         a = with_tactics(gid, load_analysis(gid))
         if a:
-            a["game"] = games.get(gid, a.get("game", {}))
+            a["game"] = g if g is not None else a.get("game", {})
             out.append(a)
     return out
