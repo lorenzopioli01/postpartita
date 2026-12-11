@@ -38,7 +38,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
-          $code = python -c "import re;print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('postpartita/__init__.py').read()).group(1))"
+          $code = (python -c "import postpartita; print(postpartita.__version__)").Trim()
           $tag = "${{ github.ref_name }}".TrimStart('v')
           if ($code -ne $tag) { throw "Il tag v$tag non corrisponde a __version__ = $code" }
 
