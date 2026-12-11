@@ -385,3 +385,13 @@ class SimulatedOpponentTest(unittest.TestCase):
         b.push_san("d4")
         self.assertEqual(book["black"][prep.position_key(b)], {"g8f6": 1})
         self.assertNotIn(start, book["black"])   # positions where they did not move are not in the book
+
+
+class CleanupTest(unittest.TestCase):
+    def test_leftover_installer_is_removed(self):
+        from postpartita import update
+        with open(update._installer_path(), "wb") as f:
+            f.write(b"x" * 10)
+        update.cleanup()
+        self.assertFalse(os.path.exists(update._installer_path()))
+        update.cleanup()   # nothing left: no error

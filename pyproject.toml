@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "postpartita"
-version = "0.3.1"
+version = "0.3.2"
 description = "Revisione post-partita gratuita e locale (Stockfish) per le tue partite chess.com e Lichess, con statistiche."
 readme = "README.md"
 license = { text = "GPL-3.0-or-later" }

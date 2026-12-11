@@ -32,6 +32,8 @@ def main() -> int:
     from . import web
 
     web.DESKTOP = True
+    from . import update
+    update.cleanup()   # leftover installer of the previous update
     if _running_instance(PORT):
         port, ours = PORT, False
     else:

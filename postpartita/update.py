@@ -76,10 +76,24 @@ def check(force: bool = False) -> dict:
     return {**info, "job": dict(_job)}
 
 
+def _installer_path() -> str:
+    return os.path.join(tempfile.gettempdir(), "PostPartita-Setup-update.exe")
+
+
+def cleanup() -> None:
+    """Delete the installer downloaded by the last update (about 80 MB): once the app
+    starts again, the update is done and the file is no longer needed."""
+    try:
+        if os.path.isfile(_installer_path()):
+            os.remove(_installer_path())
+    except OSError:
+        pass   # still in use or not ours to delete: try again next time
+
+
 def _download_and_run(url: str, size: Optional[int]) -> None:
     try:
         _job.update(state="download", progress=0, error=None)
-        path = os.path.join(tempfile.gettempdir(), "PostPartita-Setup-update.exe")
+        path = _installer_path()
         req = urllib.request.Request(url, headers={"User-Agent": f"PostPartita/{__version__}"})
         with urllib.request.urlopen(req, timeout=30) as r, open(path, "wb") as f:
             total = size or int(r.headers.get("Content-Length") or 0)

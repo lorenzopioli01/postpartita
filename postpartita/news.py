@@ -1,6 +1,9 @@
 """What's new in each version: shown once, right after the app updates itself."""
 
 NEWS = {
+    "0.3.2": [
+        "Dopo ogni aggiornamento l'app cancella da sola il file scaricato per installarlo (circa 80 MB), così non resta spazio occupato inutilmente.",
+    ],
     "0.3.1": [
         "Avversario simulato: in Prepara, dopo aver cercato un giocatore, puoi giocare contro di lui simulato. Nelle aperture gioca le mosse che ha giocato davvero nelle sue partite, con le stesse frequenze, e ti dice quante volte le ha scelte; quando la partita esce dal suo repertorio continua Maia-3 al suo livello.",
         "Le partite contro un avversario simulato si salvano con il suo nome, così le ritrovi e le analizzi.",
