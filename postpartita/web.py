@@ -482,6 +482,11 @@ class Handler(BaseHTTPRequestHandler):
                                       str(data.get("level", "")), data.get("opening", ""),
                                       data.get("result", "*"), data.get("reason", ""),
                                       [int(i) for i in data.get("imposed", [])])
+                if data.get("opponent"):
+                    import re as _re
+                    who = _re.sub(r'["\\\]\[]', "", str(data["opponent"]))[:60]
+                    side = "Black" if data.get("color", "white") == "white" else "White"
+                    pgn = _re.sub(rf'\[{side} "[^"]*"\]', f'[{side} "{who}"]', pgn, count=1)
                 g = fetch.from_pgn(pgn, [user, cfg["chesscom"], cfg["lichess"]])
                 g["site"] = "stockfish"
                 store.save_games([g])
@@ -501,6 +506,12 @@ class Handler(BaseHTTPRequestHandler):
                     if "non trovato" in msg:
                         msg = f"«{user}» non esiste su {'Lichess' if site == 'lichess' else 'chess.com'}: controlla come è scritto."
                     return self.json({"error": msg}, 400)
+            if path == "/api/prep/book":
+                site = "lichess" if data.get("site") == "lichess" else "chess.com"
+                try:
+                    return self.json(prep_lib.opponent_book(site, str(data.get("user", ""))))
+                except fetch.FetchError as e:
+                    return self.json({"error": str(e)}, 400)
             if path == "/api/prep/level":
                 lo, hi = data.get("lo"), data.get("hi")
                 return self.json(prep_lib.level_report(int(lo) if lo is not None else None, int(hi) if hi is not None else None,

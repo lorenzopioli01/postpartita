@@ -220,6 +220,56 @@ def opponent_report(site: str, user: str, time_class: str = "") -> dict:
     }
 
 
+# ---------------------------------------------------------------- simulated opponent
+
+BOOK_PLIES = 24
+
+
+def position_key(board: chess.Board) -> str:
+    """Position without move counters, so transpositions meet (same as the page computes)."""
+    return " ".join(board.fen().split()[:4])
+
+
+def repertoire(games: List[dict]) -> Dict[str, Dict[str, Dict[str, int]]]:
+    """For each colour the opponent played: position -> {move: times they played it}."""
+    book: Dict[str, Dict[str, Dict[str, int]]] = {"white": {}, "black": {}}
+    for g in games:
+        me = g.get("my_color")
+        if me not in book:
+            continue
+        try:
+            game = chess.pgn.read_game(io.StringIO(g.get("pgn") or ""))
+        except Exception:
+            continue
+        if not game:
+            continue
+        board = game.board()
+        if board.fen() != chess.STARTING_FEN:
+            continue
+        for i, mv in enumerate(game.mainline_moves()):
+            if i >= BOOK_PLIES:
+                break
+            if (board.turn == chess.WHITE) == (me == "white"):
+                slot = book[me].setdefault(position_key(board), {})
+                slot[mv.uci()] = slot.get(mv.uci(), 0) + 1
+            board.push(mv)
+    return book
+
+
+def opponent_book(site: str, user: str) -> dict:
+    user = (user or "").strip().lstrip("@")
+    games = _opponent_games(site, user)
+    if not games:
+        raise ValueError(f"nessuna partita recente di {user}")
+    games = sorted(games, key=lambda g: g.get("end_time") or 0, reverse=True)
+    name = games[0]["white"] if games[0]["my_color"] == "white" else games[0]["black"]
+    ratings = [r for r in (_elo(g["white_elo"] if g["my_color"] == "white" else g["black_elo"]) for g in games[:20]) if r]
+    rating = round(sum(ratings) / len(ratings)) if ratings else None
+    book = repertoire(games)
+    return {"user": name, "site": site, "rating": rating, "level": nearest_level(rating), "games": len(games),
+            "positions": {c: len(v) for c, v in book.items()}, "book": book}
+
+
 # ---------------------------------------------------------------- rating range
 
 

@@ -124,7 +124,11 @@ diversa da quella di Stockfish vale lo stesso se è altrettanto buona.
   dalla sua linea tipica, alla forza del suo Elo.
 - *Livello*: quanti punti fai contro ogni fascia di Elo (1200, 1300, 1400…), la tua precisione e gli
   errori a quel livello, cosa giocano i tuoi avversari di quella fascia e le tattiche che ti sfuggono.
-  Un tasto avvia una partita contro Stockfish a quella forza.
+  Un tasto avvia una partita contro Maia-3 (avversario umano) a quella forza.
+- *Avversario simulato*: dalla scheda Avversario puoi giocare contro di lui "simulato": finché la
+  partita resta nelle sue aperture usa le mosse delle sue partite pubbliche con le stesse frequenze
+  (e ti dice quante volte le ha giocate), poi continua Maia-3 al suo Elo. Non crea nessun modello
+  della persona: usa solo le partite che Prepara ha già scaricato.
 
 **Avversario umano (Maia-3):** in *Gioca* puoi scegliere, oltre a Stockfish, un avversario che gioca
 come una persona di un certo livello, da 600 a 2600 di Elo. È Maia-3, il modello dell'Università di

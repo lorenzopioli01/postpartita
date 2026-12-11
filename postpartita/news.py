@@ -1,6 +1,10 @@
 """What's new in each version: shown once, right after the app updates itself."""
 
 NEWS = {
+    "0.3.1": [
+        "Avversario simulato: in Prepara, dopo aver cercato un giocatore, puoi giocare contro di lui simulato. Nelle aperture gioca le mosse che ha giocato davvero nelle sue partite, con le stesse frequenze, e ti dice quante volte le ha scelte; quando la partita esce dal suo repertorio continua Maia-3 al suo livello.",
+        "Le partite contro un avversario simulato si salvano con il suo nome, così le ritrovi e le analizzi.",
+    ],
     "0.3.0": [
         "Nuovo avversario umano: in Gioca puoi scegliere Maia-3, un'intelligenza artificiale dell'Università di Toronto che gioca come una persona del livello che scegli, da 600 a 2600 di Elo. Sbaglia come sbaglierebbe lei e ogni partita è diversa.",
         "Prepara ti fa allenare contro Maia-3 alla forza della fascia o dell'avversario che stai studiando.",

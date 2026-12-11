@@ -983,7 +983,14 @@ PLAY_JS = r"""
 // ------------------------------------------------------------------ Maia-3 (human-like, runs in the page)
 let MAIA=null,MAIA_LOADING=null;
 const isMaia=()=>!!(G&&G.level&&String(G.level).startsWith('maia:'));
-const ENG=()=>isMaia()?'Maia':'Stockfish';
+const ENG=()=>SIM&&G&&G.sim?SIM.user:isMaia()?'Maia':'Stockfish';
+// ------------------------------------------------------------------ simulated opponent (Prepara)
+let SIM=null;
+const fenKey=f=>f.split(' ').slice(0,4).join(' ');
+function simBookMove(){if(!SIM||!G.sim||G.simOut)return null;const opp=G.color==='white'?'black':'white';
+ const slot=(SIM.book[opp]||{})[fenKey(G.fens[G.fens.length-1])];if(!slot)return null;
+ const items=Object.entries(slot),tot=items.reduce((a,[,n])=>a+n,0);let x=Math.random()*tot;
+ for(const [u,n] of items){x-=n;if(x<=0)return {uci:u,n,tot}}return {uci:items[0][0],n:items[0][1],tot}}
 async function maiaLoad(){if(MAIA)return MAIA;if(MAIA_LOADING)return MAIA_LOADING;
  MAIA_LOADING=(async()=>{const {Maia3}=await import('/maia/maia3.bundle.mjs');
   const bytes=await (await fetch('/maia/maia3_5m.onnx')).arrayBuffer();
@@ -1009,6 +1016,12 @@ function leaveFrom(){FROM=null;history.replaceState(null,'','/gioca');setup()}
 async function setup(){
  SET=SET||await fetch('/api/play/setup').then(r=>r.json());
  const hp=new URLSearchParams(location.hash.slice(1));
+ SIM=null;
+ if(hp.get('sim')){const [site,...u]=hp.get('sim').split(':');const user=u.join(':');
+  $('root').innerHTML=`<div class="card muted">Preparo ${esc(user)} simulato: scarico il suo repertorio…</div>`;
+  const r=await post('/api/prep/book',{site,user});
+  if(r.error){$('root').innerHTML=`<div class="err">${esc(r.error)}</div><a href="/gioca" onclick="history.replaceState(null,'','/gioca')">Gioca normalmente</a>`;return}
+  SIM={...r,color:hp.get('c')||'white'}}
  FROM=hp.get('from')!=null?{ucis:hp.get('from').split(',').filter(Boolean),color:hp.get('c')||'white',title:hp.get('t')||'Posizione della partita'}:null;
  const pre=hp.get('o')?`${hp.get('o')}|${hp.get('l')||0}`:ls('pp_play_open','none');
  let opts='<option value="none">Nessuna: posizione iniziale</option><option value="custom">Mosse personalizzate…</option>';
@@ -1017,7 +1030,7 @@ async function setup(){
  const lvo=l=>`<option value="${l.id}">${esc(l.label)}</option>`;
  const lv=`<optgroup label="Umano (Maia-3): gioca e sbaglia come una persona di quel livello">${SET.levels.filter(l=>l.id.startsWith('maia:')).map(l=>lvo({...l,label:'Umano '+l.label})).join('')}</optgroup>
   <optgroup label="Stockfish: motore, forza regolabile">${SET.levels.filter(l=>!l.id.startsWith('maia:')).map(l=>lvo({...l,label:'Stockfish '+l.label})).join('')}</optgroup>`;
- $('root').innerHTML=`<h1>${FROM?'Continua la partita':'Gioca'}</h1><p class="muted" style="margin-top:0">${FROM?'Riparti dalla posizione della revisione e gioca il resto della partita contro il computer.':"Scegli l'avversario: un umano simulato del livello che vuoi (Maia-3) o Stockfish. Puoi imporgli un'apertura: la seguirà mossa per mossa, poi giocherà libero."}</p>
+ $('root').innerHTML=`<h1>${SIM?`Contro ${esc(SIM.user)} (simulato)`:FROM?'Continua la partita':'Gioca'}</h1><p class="muted" style="margin-top:0">${SIM?`Finché la partita resta nelle sue aperture, gioca le mosse che ${esc(SIM.user)} ha giocato davvero nelle sue ${SIM.games} partite recenti, con le stesse frequenze. Quando ne esce, continua Maia-3 al suo livello${SIM.rating?' (≈'+SIM.rating+')':''}.`:FROM?'Riparti dalla posizione della revisione e gioca il resto della partita contro il computer.':"Scegli l'avversario: un umano simulato del livello che vuoi (Maia-3) o Stockfish. Puoi imporgli un'apertura: la seguirà mossa per mossa, poi giocherà libero."}</p>
  ${SET.stockfish?'':'<div class="warn">Stockfish non trovato: installalo e imposta il percorso.</div>'}
  <div class="card"><div class="frm">
   ${FROM?`<label>Posizione</label><div><div style="font-weight:600">${esc(FROM.title)}</div><a href="#" class="small" onclick="leaveFrom();return false">Scegli invece un'apertura</a></div>`:''}
@@ -1047,6 +1060,9 @@ async function setup(){
   $('slev').onchange=h;h()}
  if(FROM){$('sop').value='custom';$('scus').value=FROM.ucis.join(' ');$('scol').value=FROM.color;$('smode').value='end';
   for(const el of [$('sop').parentElement,$('smode'),...document.querySelectorAll('.nofrom')])el.style.display='none'}
+ if(SIM){$('sop').value='none';$('scol').value=SIM.color;$('smode').value='play';
+  for(const el of [$('sop').parentElement,$('smode'),...document.querySelectorAll('.nofrom')])el.style.display='none';
+  if([...$('slev').options].some(o=>o.value===SIM.level))$('slev').value=SIM.level}
  preview();
  if(FROM){$('scus').style.display='none';$('lcus').style.display='none'}
  if(!ENCLIST){ENCLIST=(await fetch('/api/openings').then(r=>r.json())).encyclopedia.flatMap(f=>f.lines.map(l=>({f:f.id,id:l[0],label:`${f.name}${l[1]!=='Linea principale'?': '+l[1]:''} (${l[2]})`})));
@@ -1097,12 +1113,14 @@ async function start(){
  else if(v==='custom'){const t=$('scus').value.trim();lsSet('pp_play_custom',t);if(t){forced=await post('/api/play/parse',{text:t});if(forced.error){alert(forced.error);return}}name='Mosse personalizzate';if(ENCSEL&&t===ENCSEL.text){name=ENCSEL.name;side=ENCSEL.side}}
  else if(v!=='none'){const c=chosen();forced=await post('/api/play/parse',{text:c.l.sans.join(' ')});name=`${c.o.name} – ${c.l.name}`;side=c.o.side}
  let color=$('scol').value;if(color==='auto')color=side;if(color==='random')color=Math.random()<.5?'white':'black';
- const mode=FROM?'end':$('smode').value;
- if(!FROM){lsSet('pp_play_open',v);lsSet('pp_play_mode',mode);lsSet('pp_play_color',$('scol').value)}lsSet('pp_play_level',$('slev').value);showEval=$('sev').checked;lsSet('pp_play_eval',showEval?'1':'0');coachOn=$('scoach').checked;lsSet('pp_play_coach',coachOn?'1':'0');
+ if(SIM){forced={ucis:[],sans:[],fens:[START]};name=`Repertorio di ${SIM.user}`}
+ const mode=FROM?'end':SIM?'play':$('smode').value;
+ if(!FROM&&!SIM){lsSet('pp_play_open',v);lsSet('pp_play_mode',mode);lsSet('pp_play_color',$('scol').value)}lsSet('pp_play_level',$('slev').value);showEval=$('sev').checked;lsSet('pp_play_eval',showEval?'1':'0');coachOn=$('scoach').checked;lsSet('pp_play_coach',coachOn?'1':'0');
  G={moves:[],sans:[],fens:[START],forced,forcedOn:forced.ucis.length>0,name,color,level:$('slev').value,levelLabel:(SET.levels.find(l=>l.id===$('slev').value)||{label:$('slev').selectedOptions[0].text}).label,over:false,result:null,reason:null,check:false,msg:'',mode,coach:[],imposed:[]};
  if(mode==='end'&&forced.ucis.length){G.moves=[...forced.ucis];G.sans=[...forced.sans];G.fens=[...forced.fens];G.forcedOn=false;
   G.msg=FROM?`Continui da <b>${esc(name)}</b>.`:`Partenza dalla posizione finale di <b>${esc(name)}</b>.`}
  else if(G.forcedOn)G.msg=`Apertura imposta: <b>${esc(name)}</b>. ${ENG()} la seguirà; se esci dalla linea, da lì giocherà libero.`;
+ if(SIM){G.sim=true;G.simOut=false;G.msg=`Stai giocando contro <b>${esc(SIM.user)}</b> simulato: nelle aperture usa il suo repertorio (${SIM.positions[color==='white'?'black':'white']} posizioni con lui ${color==='white'?'col nero':'col bianco'}).`}
  view=null;sel=null;imposing=false;TOK++;layout();await refresh();next();
 }
 // ------------------------------------------------------------------ game
@@ -1139,14 +1157,17 @@ async function next(){
   r=await post('/api/play/state',{moves:G.moves,uci:G.forced.ucis[G.moves.length]});
  }else{
   if(G.forcedOn){G.forcedOn=false;G.msg=`Fine dell'apertura imposta. Da qui ${ENG()} gioca libero (${esc(G.levelLabel)}).`}
-  const t0=Date.now();
+  const t0=Date.now();const bm=simBookMove();
+  if(bm){r=await post('/api/play/state',{moves:G.moves,uci:bm.uci});if(!r.error)G.bookNote={n:bm.n,tot:bm.tot}}
+  else{if(G.sim&&!G.simOut){G.simOut=true;G.msg=`La partita è uscita dal repertorio di ${esc(SIM.user)}: da qui gioca ${isMaia()?'Maia-3 al suo livello':'il computer'} (${esc(G.levelLabel)}).`}
   if(isMaia()){try{const u=await maiaMove();r=await post('/api/play/state',{moves:G.moves,uci:u})}catch(e){r={error:'Maia-3 non è riuscita a muovere: '+(e&&e.message||e)}}}
-  else r=await post('/api/play/engine',{moves:G.moves,level:G.level});
+  else r=await post('/api/play/engine',{moves:G.moves,level:G.level});}
   const wait=(isMaia()?700+Math.random()*900:500)-(Date.now()-t0);if(wait>0)await new Promise(res=>setTimeout(res,wait));
  }
  if(t!==TOK)return;thinking=false;
  if(r.error){G.msg=`<span style="color:#ee6b55">${esc(r.error)}</span>`;draw();return}
  push(r);
+ if(G.bookNote){const {n,tot}=G.bookNote;G.bookNote=null;G.msg=`${esc(SIM.user)} gioca <b>${fig(esc(r.san))}</b>: dal suo repertorio, l'ha giocata in ${n} ${n===1?'partita':'partite'} su ${tot} in questa posizione.`;draw()}
  if(G.forcedOn&&G.moves.length>=G.forced.ucis.length){G.forcedOn=false;G.msg=`Fine dell'apertura imposta: ora giochi tu, e ${ENG()} giocherà libero (${esc(G.levelLabel)}).`}
  next();
 }
@@ -1201,7 +1222,7 @@ function finish(silent){
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" onclick="analyse()">{{i:search}} Analizza la partita</button>
  <button class="btn gray" onclick="rematch()">{{i:refresh}} Rivincita</button><button class="btn gray" onclick="setup()">{{i:sliders}} Nuova partita</button></div>`;
  if(res==='Hai vinto!'&&!silent)doneSound();draw()}
-async function analyse(){const r=await post('/api/play/save',{moves:G.moves,color:G.color,level:G.level,opening:G.name,result:G.result,reason:G.reason,imposed:G.imposed});
+async function analyse(){const r=await post('/api/play/save',{moves:G.moves,color:G.color,level:G.level,opening:G.name,result:G.result,reason:G.reason,imposed:G.imposed,opponent:G.sim?`${SIM.user} (simulato)`:''});
  if(r.id)location='/game/'+encodeURIComponent(r.id)}
 function rematch(){const g=G;G={...g,moves:[],sans:[],fens:[START],forcedOn:g.forced.ucis.length>0,over:false,result:null,reason:null,msg:'',coach:[],imposed:[]};
  if(g.mode==='end'&&g.forced.ucis.length){G.moves=[...g.forced.ucis];G.sans=[...g.forced.sans];G.fens=[...g.forced.fens];G.forcedOn=false}
@@ -1461,6 +1482,8 @@ function sanLine(sans){return sans.map((s,i)=>(i%2?'':`${i/2+1}.`)+fig(esc(s))).
 function trainBtn(line,youColor,title){if(!line||!line.ucis.length)return '';
  const h=new URLSearchParams({from:line.ucis.join(','),c:youColor,t:title,lv:OPP.level}).toString();
  return `<a class="btn sm" href="/gioca#${h}">{{i:play}} Allenati da questa posizione</a>`}
+function simBtn(youColor){const h=new URLSearchParams({sim:`${OPP.site}:${OPP.user}`,c:youColor}).toString();
+ return `<a class="btn sm" href="/gioca#${h}">{{i:pawn}} Gioca contro ${esc(OPP.user)} simulato, col ${youColor==='white'?'bianco':'nero'}</a>`}
 function drawOpp(){const r=OPP;if(!r.games){$('ores').innerHTML=`<div class="card">Nessuna partita recente di <b>${esc(r.user)}</b>${r.time_class?' in questa cadenza':''}.</div>`;return}
  const tcs=r.time_classes.length>1?`<select onchange="scout(this.value)" style="min-width:170px"><option value="">Tutte le cadenze (${r.time_classes.reduce((a,t)=>a+t.games,0)})</option>${r.time_classes.map(t=>`<option value="${t.id}" ${r.time_class===t.id?'selected':''}>${esc(t.label)} (${t.games})</option>`).join('')}</select>`:'';
  const W=r.white,B=r.black,nm=esc(r.user);
@@ -1476,10 +1499,11 @@ function drawOpp(){const r=OPP;if(!r.games){$('ores').innerHTML=`<div class="car
  ${r.weak.length?`<div class="card" style="margin-top:16px"><h2>Dove puoi colpirlo</h2><ul class="weak">${r.weak.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>`:''}
  <div class="g2" style="margin-top:16px">
   <div class="card"><h2><span class="sw w"></span>Quando ha il bianco <span class="muted small" style="font-weight:400">${W.record.games} partite · ${pct(W.record.score)}</span></h2>
-   <div class="sub" style="margin-top:0">Prima mossa</div>${mvRows(W.first,'1.',1)||'<div class="muted small">–</div>'}
+   <div style="margin:-4px 0 14px">${simBtn('black')}</div><div class="sub" style="margin-top:0">Prima mossa</div>${mvRows(W.first,'1.',1)||'<div class="muted small">–</div>'}
    ${W.line.ucis.length?`<div class="sub">La sua linea tipica <span class="muted small">(${W.line.games} partite)</span></div><div class="line">${sanLine(W.line.sans)}</div>${trainBtn(W.line,'black',`Linea tipica di ${r.user} col bianco`)}`:''}
    <div class="sub">Aperture</div>${opTable(W.openings,1)}</div>
   <div class="card"><h2><span class="sw b"></span>Quando ha il nero <span class="muted small" style="font-weight:400">${B.record.games} partite · ${pct(B.record.score)}</span></h2>
+   <div style="margin:-4px 0 14px">${simBtn('white')}</div>
    ${replies||'<div class="muted small">–</div>'}
    ${B.line.ucis.length?`<div class="sub">La sua linea tipica <span class="muted small">(${B.line.games} partite)</span></div><div class="line">${sanLine(B.line.sans)}</div>${trainBtn(B.line,'white',`Linea tipica di ${r.user} col nero`)}`:''}
    <div class="sub">Aperture</div>${opTable(B.openings,1)}</div>

@@ -365,3 +365,23 @@ class AccountsTest(unittest.TestCase):
         from postpartita import __version__
         from postpartita.news import NEWS
         self.assertIn(__version__, NEWS)
+
+
+class SimulatedOpponentTest(unittest.TestCase):
+    def test_repertoire_counts_only_their_moves(self):
+        from postpartita import prep
+        mk = PrepTest._game
+        gs = [mk(None, "e4 c5 Nf3 d6", "Rival", "x1", "1-0", gid="r1"),
+              mk(None, "e4 c5 Nc3", "Rival", "x2", "1-0", gid="r2"),
+              mk(None, "d4 Nf6", "x3", "Rival", "0-1", gid="r3")]
+        book = prep.repertoire(gs)
+        start = prep.position_key(chess.Board())
+        self.assertEqual(book["white"][start], {"e2e4": 2})
+        b = chess.Board()
+        for m in ("e4", "c5"):
+            b.push_san(m)
+        self.assertEqual(book["white"][prep.position_key(b)], {"g1f3": 1, "b1c3": 1})
+        b = chess.Board()
+        b.push_san("d4")
+        self.assertEqual(book["black"][prep.position_key(b)], {"g8f6": 1})
+        self.assertNotIn(start, book["black"])   # positions where they did not move are not in the book
