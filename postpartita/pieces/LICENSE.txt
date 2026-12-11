@@ -1,0 +1,8 @@
+Chess piece images in this folder: "cburnett" set by Colin M.L. Burnett
+(https://en.wikipedia.org/wiki/User:Cburnett), as distributed by Lichess
+(https://github.com/lichess-org/lila/tree/master/public/piece/cburnett).
+
+License: GNU General Public License, version 2 or later (GPLv2+)
+https://www.gnu.org/licenses/gpl-2.0.txt
+
+These image files keep their own license; PostPartita itself is GPL-3.0-or-later.

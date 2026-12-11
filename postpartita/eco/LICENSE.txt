@@ -1,0 +1,4 @@
+Opening names and moves (a.tsv ... e.tsv) from the Lichess "chess-openings" project:
+https://github.com/lichess-org/chess-openings
+
+As a collection of facts, this data set is in the public domain (CC0 Public Domain Dedication).

@@ -1,0 +1,105 @@
+# Publishes a new PostPartita version: push a tag like v0.2.8 and GitHub builds the
+# Windows installer (with Stockfish inside) and attaches it to a new Release.
+# Installed apps see the Release and offer the update to their users.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y stockfish
+      - run: pip install .
+      - run: python -m unittest discover -s tests -v
+        env:
+          STOCKFISH: /usr/games/stockfish
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check that the tag matches the version in the code
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $code = python -c "import re;print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('postpartita/__init__.py').read()).group(1))"
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          if ($code -ne $tag) { throw "Il tag v$tag non corrisponde a __version__ = $code" }
+
+      - name: Build PostPartita.exe
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install . pyinstaller pywebview
+          python -m PyInstaller --noconfirm --clean --log-level WARN --windowed --name PostPartita `
+            --icon "$PWD\postpartita\icon.ico" --collect-data postpartita --collect-submodules postpartita `
+            --distpath "$PWD\dist" --workpath "$PWD\build\pyinstaller" --specpath "$PWD\build" "$PWD\app_desktop.py"
+
+      - name: Add the official Stockfish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $rel = gh api repos/official-stockfish/Stockfish/releases/latest | ConvertFrom-Json
+          Write-Host "Stockfish: $($rel.tag_name)"
+          $win = $rel.assets | Where-Object { $_.name -like "stockfish-windows-x86-64*" }
+          $want = @()
+          $uni = $win | Where-Object { $_.name -like "*universal*" } | Select-Object -First 1
+          if ($uni) { $want += @{ asset = $uni; as = "stockfish.exe" } }
+          else {
+            $want += @{ asset = ($win | Where-Object { $_.name -like "*-avx2.*" } | Select-Object -First 1); as = "stockfish-avx2.exe" }
+            $want += @{ asset = ($win | Where-Object { $_.name -like "*sse41-popcnt*" } | Select-Object -First 1); as = "stockfish-sse41.exe" }
+          }
+          $out = "dist\PostPartita\stockfish"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          foreach ($w in $want) {
+            if (-not $w.asset) { throw "Non trovo il file di Stockfish per $($w.as)" }
+            $file = Join-Path $env:RUNNER_TEMP $w.asset.name
+            Invoke-WebRequest $w.asset.browser_download_url -OutFile $file
+            if ($file -like "*.zip") {
+              $dir = Join-Path $env:RUNNER_TEMP ("x_" + $w.as)
+              Expand-Archive $file -DestinationPath $dir -Force
+              $exe = Get-ChildItem $dir -Recurse -Filter "stockfish*.exe" | Sort-Object Length -Descending | Select-Object -First 1
+              Copy-Item $exe.FullName (Join-Path $out $w.as)
+            } else { Copy-Item $file (Join-Path $out $w.as) }
+            Write-Host "Incluso $($w.asset.name) come $($w.as)"
+          }
+          "Stockfish $($rel.tag_name) - GNU GPL v3 - https://github.com/official-stockfish/Stockfish" | Out-File "$out\README.txt"
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $ver = python -c "import postpartita;print(postpartita.__version__)"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$ver" "/DRoot=$PWD" "$PWD\installer\postpartita.iss"
+          Get-ChildItem dist\PostPartita-Setup-*.exe
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/PostPartita-Setup-*.exe
+          generate_release_notes: true
+
+      - name: Keep the installer (manual runs)
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        uses: actions/upload-artifact@v4
+        with:
+          name: PostPartita-Setup
+          path: dist/PostPartita-Setup-*.exe

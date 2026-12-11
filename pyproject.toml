@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "postpartita"
+version = "0.2.8"
+description = "Revisione post-partita gratuita e locale (Stockfish) per le tue partite chess.com e Lichess, con statistiche."
+readme = "README.md"
+license = { text = "GPL-3.0-or-later" }
+requires-python = ">=3.8"
+dependencies = ["chess>=1.10"]
+
+[project.optional-dependencies]
+desktop = ["pywebview>=5"]
+
+[project.scripts]
+postpartita = "postpartita.cli:entry"
+
+[tool.setuptools]
+packages = ["postpartita"]
+
+[tool.setuptools.package-data]
+postpartita = ["pieces/*.svg", "pieces/LICENSE.txt", "eco/*.tsv", "eco/LICENSE.txt", "fonts/*.woff2", "fonts/LICENSE.txt"]

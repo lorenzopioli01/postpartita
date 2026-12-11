@@ -1,0 +1,22 @@
+PostPartita - crediti e licenze
+===============================
+
+PostPartita e' software libero e gratuito, distribuito con licenza GNU GPL versione 3
+o successiva. Il codice sorgente e' pubblico nella pagina GitHub del progetto.
+Contiene anche i componenti qui sotto, ognuno con la propria licenza.
+
+- Stockfish (motore scacchistico) - GNU GPL v3
+  https://github.com/official-stockfish/Stockfish
+- python-chess - GNU GPL v3
+  https://github.com/niklasf/python-chess
+- Pezzi degli scacchi "cburnett" di Colin M.L. Burnett - GNU GPL v2 o successiva
+- Carattere IBM Plex Sans - SIL Open Font License 1.1
+- Nomi e mosse delle aperture: progetto "chess-openings" di Lichess - CC0
+  https://github.com/lichess-org/chess-openings
+- pywebview (finestra dell'app) - BSD
+  https://github.com/r0x0r/pywebview
+- Python - Python Software Foundation License
+
+Testi completi delle licenze: https://www.gnu.org/licenses/gpl-3.0.html ,
+https://www.gnu.org/licenses/gpl-2.0.html , https://openfontlicense.org ,
+https://creativecommons.org/publicdomain/zero/1.0/ , https://docs.python.org/3/license.html
